@@ -80,31 +80,45 @@ This example is not a record of any particular machine.
 ### 1. Security updates
 
 APT does not provide a universal package category for every concern. The clearest
-security filter is the system security repository.
+security filter is to select packages whose available repository is tagged as
+a security repository.
 
 ```bash
 sudo apt-get update
 
-# Get the codename for the current distribution, e.g. jammy
-RELEASE=$(lsb_release -cs)
+# Build an explicit list of upgradable packages from security repositories
+SECURITY_PACKAGES=()
+while IFS= read -r package; do
+  SECURITY_PACKAGES+=("$package")
+done < <(
+  apt list --upgradable 2>/dev/null |
+  awk -F/ 'NR > 1 && $2 ~ /security/ {print $1}'
+)
 
-# Preview security-repository upgrades
-apt-get -s -t "$RELEASE-security" upgrade
+if ((${#SECURITY_PACKAGES[@]})); then
+  # Preview security-repository upgrades
+  apt-get -s install --only-upgrade "${SECURITY_PACKAGES[@]}"
 
-# Apply security-repository upgrades
-sudo apt-get -t "$RELEASE-security" upgrade
+  # Apply security-repository upgrades
+  sudo apt-get install --only-upgrade "${SECURITY_PACKAGES[@]}"
+else
+  echo "No security-repository package updates are available."
+fi
 ```
 
-`lsb_release -cs` outputs the distribution codename. Adding `-security`
-produces the corresponding security repository name. The security repository is
-normally a better starting point than upgrading every package at once.
-
-APT can also show package lines whose repository name contains `security`:
+Do not use only:
 
 ```bash
-apt list --upgradable 2>/dev/null |
-  awk -F/ 'NR > 1 && $2 ~ /security/ {print}'
+apt-get -t RELEASE-security upgrade
 ```
+
+The `-t`/target-release option changes repository priority; it does not make
+`apt-get upgrade` a security-only allowlist. For that reason, it can still
+upgrade normal or vendor packages whose candidates are otherwise preferred.
+
+When dependencies require it, an explicit security package install may also
+include related package upgrades or downgrades. Always review the simulated
+output before applying it.
 
 Review the changelog for important packages:
 
