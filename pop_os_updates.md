@@ -75,6 +75,127 @@ This example is not a record of any particular machine.
 - Check `/var/log/apt/history.log` and `/var/log/apt/term.log` after upgrades for the exact packages changed and any warnings.
 - Do not disable APT signature verification or repository signing keys.
 
+## Priority-based upgrade workflow
+
+### 1. Security updates
+
+APT does not provide a universal package category for every concern. The clearest
+security filter is the system security repository.
+
+```bash
+sudo apt-get update
+
+# Get the codename for the current distribution, e.g. jammy
+RELEASE=$(lsb_release -cs)
+
+# Preview security-repository upgrades
+apt-get -s -t "$RELEASE-security" upgrade
+
+# Apply security-repository upgrades
+sudo apt-get -t "$RELEASE-security" upgrade
+```
+
+`lsb_release -cs` outputs the distribution codename. Adding `-security`
+produces the corresponding security repository name. The security repository is
+normally a better starting point than upgrading every package at once.
+
+APT can also show package lines whose repository name contains `security`:
+
+```bash
+apt list --upgradable 2>/dev/null |
+  awk -F/ 'NR > 1 && $2 ~ /security/ {print}'
+```
+
+Review the changelog for important packages:
+
+```bash
+apt-cache policy PACKAGE
+apt-get changelog PACKAGE
+```
+
+### 2. Core system components
+
+Core components need to be selected explicitly because APT does not maintain a
+standard `core` package category. Review kernels, libraries, system services,
+networking, initialization, and hardware support separately.
+
+Example selection:
+
+```bash
+apt-get -s install --only-upgrade \
+  linux-generic linux-headers-generic linux-image-generic \
+  libc6 libc-bin libc6-dev \
+  libssl3 openssl \
+  systemd systemd-sysv dbus network-manager
+```
+
+Replace or remove package names that are not installed on the system. First run
+the command with `-s`; after the preview is satisfactory, use `sudo` and remove
+`-s`.
+
+Core updates should generally be followed by:
+
+```bash
+sudo apt-get check
+dpkg --audit
+test -f /var/run/reboot-required &&
+  cat /var/run/reboot-required ||
+  echo "No reboot required"
+```
+
+### 3. Third-party applications
+
+Third-party packages should be identified by their repository and source:
+
+```bash
+apt-cache policy PACKAGE1 PACKAGE2 PACKAGE3
+apt-cache policy |
+  sed -n '/^[^ ]/p;/^[[:space:]]*[0-9]/p'
+```
+
+Preview an explicit package set:
+
+```bash
+apt-get -s install --only-upgrade PACKAGE1 PACKAGE2 PACKAGE3
+```
+
+Examples of package groups to inspect separately are Docker packages,
+browser/editor packages, language runtimes, database clients, and vendor
+firmware utilities. If release notes are unavailable, review the package
+metadata and apply conservatively.
+
+Only after reviewing the preview:
+
+```bash
+sudo apt-get install --only-upgrade PACKAGE1 PACKAGE2 PACKAGE3
+```
+
+Do not assume that a package is third-party because of its name. Verify the
+repository with `apt-cache policy`.
+
+### 4. Remaining routine and Flatpak updates
+
+Preview the remaining normal APT upgrade:
+
+```bash
+apt-get -s upgrade
+```
+
+Only apply it after reviewing packages that may not have been covered by the
+security, core, or third-party passes:
+
+```bash
+sudo apt-get upgrade
+```
+
+Flatpak applications and runtimes are managed independently:
+
+```bash
+flatpak remote-ls --updates \
+  --columns=application,branch,version,origin
+flatpak update
+```
+
 ## Verification commands
 
 ```bash
