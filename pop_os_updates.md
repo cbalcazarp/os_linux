@@ -86,22 +86,36 @@ a security repository.
 ```bash
 sudo apt-get update
 
-# Build an explicit list of upgradable packages from security repositories
+# Create an empty array to hold the package names.
 SECURITY_PACKAGES=()
+
+# Read one package name at a time. IFS= preserves spaces and -r preserves
+# backslashes instead of treating them specially.
 while IFS= read -r package; do
+  # += appends the current package to the array instead of replacing it.
   SECURITY_PACKAGES+=("$package")
+
+# The < <(...) syntax supplies the command's output as input to the loop.
 done < <(
+  # List upgradable packages and discard warning/error messages.
   apt list --upgradable 2>/dev/null |
+
+  # Skip the first heading line, split fields on "/", keep lines whose
+  # repository labels contain "security", and print the package name.
   awk -F/ 'NR > 1 && $2 ~ /security/ {print $1}'
 )
 
+# ${#SECURITY_PACKAGES[@]} is the number of items in the array. A nonzero
+# count means matching security packages were found.
 if ((${#SECURITY_PACKAGES[@]})); then
-  # Preview security-repository upgrades
+  # Preview only the selected package upgrades; -s makes no changes.
   apt-get -s install --only-upgrade "${SECURITY_PACKAGES[@]}"
 
-  # Apply security-repository upgrades
+  # Remove -s to apply the reviewed upgrades with administrator privileges.
+  # "${SECURITY_PACKAGES[@]}" passes each array item as a separate argument.
   sudo apt-get install --only-upgrade "${SECURITY_PACKAGES[@]}"
 else
+  # Run this branch when the array has no matching packages.
   echo "No security-repository package updates are available."
 fi
 ```
